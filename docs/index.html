@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智能插座3 · 在线面板</title>
+<meta name="description" content="小米智能插座3（cuco.plug.v3）在线实时面板：功率、开关、今日/累计用电量与最近 2 小时功率曲线。">
+<style>
+:root{--bg:#f4f6f9;--card:#ffffff;--text:#16181d;--muted:#6b7280;--line:#e6e8ee;--accent:#2563eb;--accent2:#0ea5e9;--ok:#16a34a;--off:#9ca3af;--warn:#d97706;--danger:#dc2626;--soft:#f1f4fa;--chip:#eef2ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1015;--card:#151922;--text:#e7e9ee;--muted:#9aa3b2;--line:#252b37;--accent:#60a5fa;--accent2:#38bdf8;--ok:#34d399;--off:#6b7280;--warn:#fbbf24;--danger:#f87171;--soft:#1b2130;--chip:#1e2740}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 18px 56px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0}
+.brand h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.2px}
+.brand .sub{color:var(--muted);font-size:12px;margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--off);flex-shrink:0}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px rgba(217,119,6,.15)}
+.dot.err{background:var(--danger);box-shadow:0 0 0 3px rgba(220,38,38,.15)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.grid .card{padding:16px 18px}
+.label{color:var(--muted);font-size:12px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.val{font-size:32px;font-weight:680;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.unit{font-size:13px;color:var(--muted);font-weight:450;margin-left:4px;letter-spacing:0}
+.state{font-size:24px;font-weight:650;display:flex;align-items:center;gap:8px}
+.state i{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--off)}
+.state.on i{background:var(--ok);box-shadow:0 0 10px rgba(22,163,74,.6)}
+.sub{color:var(--muted);font-size:12px;margin-top:6px}
+.chart-card{padding:18px 18px 10px;margin-bottom:14px}
+.chart-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.chart-title{font-weight:600;font-size:14px}
+.chart-meta{color:var(--muted);font-size:12px}
+.ranges{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px;gap:2px}
+.ranges button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:4px 12px;border-radius:8px;cursor:pointer}
+.ranges button.active{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+canvas{display:block;width:100%;height:270px}
+.hint{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;padding:4px 2px 8px}
+.two{display:grid;grid-template-columns:1.15fr .85fr;gap:12px}
+.about h2,.dl h2{font-size:14px;margin:0 0 10px;font-weight:650}
+.about p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.about ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+.about li{margin:3px 0}
+.kv{display:flex;justify-content:space-between;padding:7px 0;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
+.kv:first-of-type{border-top:0}
+.kv b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 16px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600;font-size:14px;border:0;cursor:pointer}
+.btn:hover{text-decoration:none;filter:brightness(1.05)}
+.btn.ghost{background:var(--soft);color:var(--text);border:1px solid var(--line);margin-top:8px;font-weight:500}
+.dl .note{color:var(--muted);font-size:12px;margin-top:10px;line-height:1.7}
+.alert{display:none;margin-bottom:14px;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:10px 14px;font-size:13px;color:var(--muted)}
+.alert.show{display:block}
+footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center;line-height:1.8}
+@media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.val{font-size:28px}canvas{height:230px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      </div>
+      <div>
+        <h1>智能插座3 · 在线面板</h1>
+        <div class="sub">小米智能插座3（cuco.plug.v3）· 局域网数据由桌面端上报</div>
+      </div>
+    </div>
+    <div class="pill"><span class="dot" id="dot"></span><span id="statusText">连接中…</span></div>
+  </header>
+
+  <div class="alert" id="alert"></div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">当前功率</div>
+      <div class="val"><span id="watt">--</span><span class="unit">W</span></div>
+      <div class="sub" id="peak">近 1 分钟最高 -- W</div>
+    </div>
+    <div class="card">
+      <div class="label">开关状态</div>
+      <div class="state" id="state"><i></i><span>--</span></div>
+      <div class="sub" id="stateSub">--</div>
+    </div>
+    <div class="card">
+      <div class="label">今日用电</div>
+      <div class="val"><span id="today">--</span><span class="unit">kWh</span></div>
+      <div class="sub">来自桌面端功率积分</div>
+    </div>
+    <div class="card">
+      <div class="label">累计用电</div>
+      <div class="val"><span id="total">--</span><span class="unit">kWh</span></div>
+      <div class="sub" id="updatedSub">最后更新 --</div>
+    </div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="chart-head">
+      <div class="chart-title">功率曲线</div>
+      <div class="ranges" id="ranges">
+        <button data-min="30">30 分钟</button>
+        <button data-min="60">1 小时</button>
+        <button data-min="120" class="active">2 小时</button>
+      </div>
+    </div>
+    <div class="chart-meta" id="chartMeta" style="margin-bottom:6px">--</div>
+    <canvas id="chart"></canvas>
+    <div class="hint"><span id="chartFrom">--</span><span id="chartTo">--</span></div>
+  </div>
+
+  <div class="two">
+    <div class="card about">
+      <h2>实时信息</h2>
+      <div class="kv"><span>数据来源</span><b id="src">桌面端每 5 秒上报</b></div>
+      <div class="kv"><span>今日用电</span><b id="kvToday">-- kWh</b></div>
+      <div class="kv"><span>累计用电</span><b id="kvTotal">-- kWh</b></div>
+      <div class="kv"><span>设备在线</span><b id="kvOnline">--</b></div>
+      <div class="kv"><span>数据时间</span><b id="kvTime">--</b></div>
+      <p style="margin-top:10px">本页面只读展示云端最新一条记录。曲线由桌面端保存最近 2 小时采样并随状态一起上传；桌面端关闭或离线时，这里保留最后一次数据，不会更新。</p>
+    </div>
+    <div class="card dl">
+      <h2>下载桌面端</h2>
+      <a class="btn" href="https://github.com/Listtab/smart-plug-3-panel/releases/latest/download/SmartPlug3Panel.exe">下载 智能插座3面板.exe</a>
+      <a class="btn ghost" href="https://github.com/Listtab/smart-plug-3-panel">查看 GitHub 仓库与源码</a>
+      <div class="note">Windows 10/11 x64，单文件免安装。首次运行按提示用米家 App 扫码授权；授权后日常使用无需登录。也可在本地浏览器打开 <code>127.0.0.1:8765</code> 查看局域网面板。</div>
+    </div>
+  </div>
+
+  <footer>
+    第三方工具，与小米 / 米家官方无关 · 云端只保存功率、开关与用电量，不保存账号、token 或局域网 IP<br>
+    数据每 5 秒上传一次，页面每 3 秒刷新 · <a href="https://github.com/Listtab/smart-plug-3-panel">GitHub</a>
+  </footer>
+</div>
+
+<script>
+const API_BASE = 'https://smart-plug-panel.app.workbuddy.host';
+const SHARECODE = 'GMROJPJP2S';
+function apiUrl(){
+  // WorkBuddy 站点同源访问；GitHub Pages 版本会把 API_BASE 设为在线站点地址
+  let sc = SHARECODE;
+  try { sc = new URLSearchParams(location.search).get('sharecode') || SHARECODE; } catch(e){}
+  return API_BASE + '/api/live?sharecode=' + encodeURIComponent(sc);
+}
+let latest = null;
+let rangeMin = 120;
+let timer = null;
+const $ = id => document.getElementById(id);
+const fmt = (v, d) => (v == null || isNaN(v)) ? '--' : Number(v).toFixed(d);
+
+function parseTs(s){
+  if (!s) return null;
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+function two(n){ return n < 10 ? '0' + n : '' + n; }
+function hms(ts){ const d = new Date(ts); return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()); }
+function hm(ts){ const d = new Date(ts); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+
+async function load(){
+  try{
+    const r = await fetch(apiUrl(), {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || '云端返回错误');
+    latest = j.data;
+    render();
+    $('alert').classList.remove('show');
+  }catch(e){
+    $('dot').className = 'dot err';
+    $('statusText').textContent = '无法获取数据';
+    const al = $('alert');
+    al.textContent = '暂时获取不到云端数据：' + e.message + '。稍后会自动重试。';
+    al.classList.add('show');
+  }
+}
+
+function render(){
+  const d = latest;
+  if (!d){
+    $('dot').className = 'dot warn';
+    $('statusText').textContent = '等待桌面端上报…';
+    $('watt').textContent = '--';
+    $('state').innerHTML = '<i></i><span>--</span>';
+    draw([]);
+    return;
+  }
+  const upd = parseTs(d.updated_at);
+  const age = upd == null ? Infinity : (Date.now() - upd) / 1000;
+  const dot = $('dot'), st = $('statusText');
+  if (age <= 45){ dot.className = 'dot ok'; st.textContent = '实时 · ' + hms(upd); }
+  else if (age <= 600){ dot.className = 'dot warn'; st.textContent = '延迟 · 最后 ' + hms(upd); }
+  else { dot.className = 'dot err'; st.textContent = '离线 · 最后 ' + hms(upd); }
+
+  const w = d.watt;
+  $('watt').textContent = (w == null || isNaN(w)) ? '--' : (Math.round(w * 10) / 10);
+  $('peak').textContent = '近 1 分钟最高 ' + (d.peak60 == null ? '--' : d.peak60) + ' W';
+
+  const on = d.is_on === true;
+  $('state').className = 'state' + (on ? ' on' : '');
+  $('state').innerHTML = '<i></i><span>' + (d.is_on == null ? '--' : (on ? '已开启' : '已关闭')) + '</span>';
+  $('stateSub').textContent = d.is_on == null ? '--' : (on ? '正在供电' : '已断电');
+
+  $('today').textContent = fmt(d.today_kwh, 3);
+  $('total').textContent = fmt(d.total_kwh, 3);
+  $('updatedSub').textContent = '最后更新 ' + (upd ? hms(upd) : '--');
+  $('kvToday').textContent = fmt(d.today_kwh, 3) + ' kWh';
+  $('kvTotal').textContent = fmt(d.total_kwh, 3) + ' kWh';
+  $('kvOnline').textContent = age <= 45 ? '在线' : (age <= 600 ? '延迟（' + Math.round(age) + ' 秒前）' : '离线');
+  $('kvTime').textContent = upd ? new Date(upd).toLocaleString() : '--';
+
+  const hist = Array.isArray(d.history) ? d.history : [];
+  const cutoff = Date.now() - rangeMin * 60000;
+  const pts = hist.filter(p => Array.isArray(p) && p[0] * 1000 >= cutoff).map(p => ({t: p[0], w: Number(p[1]) || 0}));
+  const all = hist.length;
+  $('chartMeta').textContent = '显示最近 ' + rangeMin + ' 分钟 · ' + pts.length + ' 个采样点 · 云端共保存 ' + all + ' 点';
+  draw(pts, upd);
+  $('chartFrom').textContent = pts.length ? '起始 ' + hm(pts[0].t * 1000) : '';
+  $('chartTo').textContent = pts.length ? '截止 ' + hm(pts[pts.length - 1].t * 1000) : '';
+}
+
+function draw(pts, updatedTs){
+  const c = $('chart'), dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth || 600, H = c.clientHeight || 260;
+  c.width = W * dpr; c.height = H * dpr;
+  const x = c.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const cs = getComputedStyle(document.documentElement);
+  const line = cs.getPropertyValue('--line').trim() || '#eee';
+  const muted = cs.getPropertyValue('--muted').trim() || '#888';
+  const accent = cs.getPropertyValue('--accent').trim() || '#2563eb';
+  const accent2 = cs.getPropertyValue('--accent2').trim() || '#0ea5e9';
+  const L = 46, R = 12, T = 14, B = 26, pw = W - L - R, ph = H - T - B;
+  x.font = '11px -apple-system,"Segoe UI",sans-serif';
+
+  if (pts.length < 2){
+    x.fillStyle = muted;
+    x.fillText(pts.length ? '采样点不足，等待下一次上报…' : '等待桌面端上报数据…', L, H / 2);
+    return;
+  }
+  const ws = pts.map(p => p.w);
+  const maxRaw = Math.max(10, Math.max.apply(null, ws));
+  const step = maxRaw > 100 ? 50 : (maxRaw > 50 ? 20 : 10);
+  const max = Math.ceil(maxRaw / step) * step;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(1, t1 - t0);
+  const X = t => L + pw * (t - t0) / span;
+  const Y = v => T + ph * (1 - Math.min(1, Math.max(0, v / max)));
+
+  // 网格与 Y 轴
+  x.strokeStyle = line; x.fillStyle = muted; x.lineWidth = 1;
+  const rows = 4;
+  for (let i = 0; i <= rows; i++){
+    const v = max * (rows - i) / rows, y = T + ph * i / rows;
+    x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke();
+    x.fillText((Math.round(v) === v ? v : v.toFixed(0)) + ' W', 6, y + 4);
+  }
+  // X 轴时间刻度
+  const ticks = Math.min(6, Math.max(2, Math.floor(pw / 90)));
+  for (let i = 0; i <= ticks; i++){
+    const tt = t0 + span * i / ticks;
+    const label = hm(tt * 1000);
+    const lx = Math.min(W - R - 30, Math.max(L, X(tt) - 14));
+    x.fillText(label, lx, H - 8);
+  }
+
+  // 面积
+  const grad = x.createLinearGradient(0, T, 0, T + ph);
+  grad.addColorStop(0, accent + '55'); grad.addColorStop(1, accent + '00');
+  x.beginPath(); x.moveTo(X(t0), T + ph);
+  pts.forEach(p => x.lineTo(X(p.t), Y(p.w)));
+  x.lineTo(X(t1), T + ph); x.closePath();
+  x.fillStyle = grad; x.fill();
+
+  // 折线
+  const lg = x.createLinearGradient(L, 0, W - R, 0);
+  lg.addColorStop(0, accent); lg.addColorStop(1, accent2);
+  x.beginPath();
+  pts.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.w)) : x.moveTo(X(p.t), Y(p.w)));
+  x.strokeStyle = lg; x.lineWidth = 2; x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke();
+
+  // 当前值圆点
+  const last = pts[pts.length - 1];
+  x.beginPath(); x.arc(X(last.t), Y(last.w), 4, 0, Math.PI * 2);
+  x.fillStyle = accent; x.fill();
+  x.strokeStyle = cs.getPropertyValue('--card').trim() || '#fff'; x.lineWidth = 2; x.stroke();
+}
+
+document.querySelectorAll('#ranges button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#ranges button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    rangeMin = parseInt(btn.dataset.min, 10);
+    render();
+  };
+});
+window.addEventListener('resize', () => { if (latest) render(); });
+
+load();
+timer = setInterval(load, 3000);
+</script>
+</body>
+</html>
