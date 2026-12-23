@@ -86,7 +86,9 @@ state = {
     "peak60": None, # 最近 60 秒最高功率
     "configured": False,  # 是否已有有效 IP+token
     "login": {"running": False, "error": None, "mode": None, "qr_ready": False, "qr_ver": 0},  # 登录状态
+    "cloud": {"enabled": False, "ok": False, "last": None, "error": None},  # 云端上报状态
 }
+CLOUD_HISTORY = []  # [[epoch_sec, watt], ...] 最近 2 小时，随状态一起上传
 device = None
 slow_device = None
 LOGIN_PROC = None
@@ -114,6 +116,8 @@ def load_cfg():
 
 
 def load_state():
+    if cfg.get("store", True) is False:
+        return
     if os.path.exists(STATE_PATH):
         try:
             with open(STATE_PATH, "r", encoding="utf-8") as f:
@@ -230,11 +234,13 @@ def fast_loop(interval):
                 del state["history"][:-HISTORY_MAX]
                 recent = [p["w"] for p in state["history"] if p["t"] >= now - 60 and p["w"] is not None]
                 state["peak60"] = round(max(recent), 1) if recent else None
-            with open(LOG_PATH, "a", encoding="utf-8") as f:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{state['props'].get('watt')}\n")
-            n += 1
-            if n % 10 == 0:
-                save_state()
+            # store=false 时不落盘：不写 CSV 日志、不保存电量状态，数据只在内存里
+            if cfg.get("store", True) is not False:
+                with open(LOG_PATH, "a", encoding="utf-8") as f:
+                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{state['props'].get('watt')}\n")
+                n += 1
+                if n % 10 == 0:
+                    save_state()
         except Exception as e:
             fails += 1
             device = None
@@ -562,7 +568,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:po
 .toast.show{opacity:.95}
 @media(max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}.val{font-size:24px}.cols{grid-template-columns:1fr}}
 </style></head><body><div class="wrap">
-<header><h1>小米智能插座3</h1><div class="status"><span id="dot" class="dot"></span><span id="st">连接中…</span></div></header>
+<header><h1>小米智能插座3</h1><div class="status"><span class="muted" id="cloudst"></span><span id="dot" class="dot"></span><span id="st">连接中…</span></div></header>
 <div class="banner" id="banner" style="display:none"></div>
 <div class="banner warn" id="qrbox" style="display:none">
   <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
@@ -689,8 +695,15 @@ async function refresh(){
     $('err').textContent=data.online?'':(data.error||'');
     if(data.props) render(data.props);
     renderBanner(data);
+    renderCloud(data.cloud);
     draw(data.history||[]);
   }catch(e){$('dot').className='dot err';$('st').textContent='服务未响应';}
+}
+function renderCloud(c){
+  const el=$('cloudst'); if(!el) return;
+  if(!c||!c.enabled){el.textContent='';el.title='';return;}
+  if(c.ok){el.textContent='云同步 '+(c.last?new Date(c.last*1000).toLocaleTimeString():'');el.title='已上报到在线网页';}
+  else{el.textContent='云同步失败';el.title=(c.error||'');}
 }
 let qrVerShown=-1;
 function doLogin(mode){
@@ -799,6 +812,55 @@ class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False  # Windows 下 True 会导致两个实例同时监听同一端口
 
 
+def cloud_loop():
+    """把当前状态和最近 2 小时功率曲线定时上报到云端（单行 upsert），供在线网页查询。
+    仅上传：设备ID、功率、开关、用电量、峰值、曲线、时间；不上传 IP/token/账号。"""
+    c = cfg.get("cloud") or {}
+    interval = max(2.0, float(c.get("interval", 5)))
+    url = c.get("endpoint", "").rstrip("/") + "/.cloud/database/rest/plug_live?on_conflict=device_id"
+    while True:
+        time.sleep(interval)
+        c = cfg.get("cloud") or {}
+        if not c.get("endpoint") or not c.get("key"):
+            with lock:
+                state["cloud"]["enabled"] = False
+            continue
+        with lock:
+            if not state["configured"] or not state["online"]:
+                continue  # 离线时不覆盖云端最后一次数据
+            p = state["props"]
+            now = time.time()
+            watt = p.get("watt")
+            CLOUD_HISTORY.append([round(now, 1), watt])
+            cutoff = now - 7200
+            while CLOUD_HISTORY and CLOUD_HISTORY[0][0] < cutoff:
+                CLOUD_HISTORY.pop(0)
+            payload = {
+                "device_id": str(c.get("device", "default")),
+                "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+                "watt": None if watt is None else round(float(watt), 2),
+                "is_on": None if p.get("on") is None else bool(p.get("on")),
+                "today_kwh": round(float(state["today_kwh"]), 4),
+                "total_kwh": round(float(state["total_kwh"]), 4),
+                "peak60": state.get("peak60"),
+                "history": CLOUD_HISTORY,
+            }
+        try:
+            req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
+                "x-wb-webapp-access-key": c["key"],
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal",
+                "User-Agent": "SmartPlug3Panel",
+            })
+            with urllib.request.urlopen(req, timeout=10) as r:
+                r.read()
+            with lock:
+                state["cloud"].update(enabled=True, ok=True, last=now, error=None)
+        except Exception as e:
+            with lock:
+                state["cloud"].update(enabled=True, ok=False, error=f"{type(e).__name__}: {e}")
+
+
 def start_server():
     """启动后台采样线程 + 本地 HTTP 服务，返回 (srv, port)。未配置也能启动，页面里点登录即可。"""
     cfg.update(load_cfg())
@@ -807,6 +869,10 @@ def start_server():
     interval = max(0.3, min(1.0, float(cfg.get("interval", 0.6))))
     threading.Thread(target=fast_loop, args=(interval,), daemon=True).start()
     threading.Thread(target=slow_loop, daemon=True).start()
+    cc = cfg.get("cloud") or {}
+    if cc.get("endpoint") and cc.get("key"):
+        state["cloud"]["enabled"] = True
+        threading.Thread(target=cloud_loop, daemon=True).start()
     srv, port = None, PORT
     for port in range(PORT, PORT + 11):
         try:
