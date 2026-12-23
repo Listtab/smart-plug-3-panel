@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+plug_config.json
+plug_log.csv
+plug_state.csv
+plug_state.json
+tokens.json
+qr_cache.jpg
+*.spec
+build/
+dist/
+.venv/
