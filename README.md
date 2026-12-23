@@ -6,7 +6,9 @@
 
 到本仓库 **Releases** 页面下载最新版：
 
-- `智能插座3面板.exe`（单文件，约 41 MB，Windows 10/11 x64，无需安装 Python）
+- `SmartPlug3Panel.exe`（单文件，约 41 MB，Windows 10/11 x64，无需安装 Python）
+
+下载地址：<https://github.com/Listtab/smart-plug-3-panel/releases/latest/download/SmartPlug3Panel.exe>
 
 ## 功能
 
@@ -21,7 +23,7 @@
 ## 首次使用
 
 1. 确保电脑与插座在同一 Wi-Fi；插座已在米家 App 中正常工作
-2. 双击 `智能插座3面板.exe`
+2. 双击 `SmartPlug3Panel.exe`
 3. 首次没有授权时，页面会提示扫码登录：用 **米家 App → 扫一扫** 扫描窗口内二维码并确认
 4. 登录成功后自动连接，以后直接双击即可
 
