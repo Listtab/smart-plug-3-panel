@@ -68,15 +68,6 @@ pyinstaller --noconfirm --clean --onefile --windowed --name "智能插座3面板
 
 仅供个人学习与自用；使用造成的任何风险由使用者自行承担。
 
-
-## 在线版
-
-- WorkBuddy 在线面板：<https://smart-plug-panel.app.workbuddy.host/?sharecode=GMROJPJP2S>
-- GitHub Pages：<https://listtab.github.io/smart-plug-3-panel/>
-- 云端数据：`plug_live` 表单行保存最新状态与最近 2 小时功率曲线；桌面端每 5 秒上报一次，仅上传设备ID/功率/开关/用电量/峰值/曲线/时间，不上传 IP、token 或账号。可在 `plug_config.json` 中删除 `cloud` 字段关闭上报。
-- 在线版为只读页面，数据来自桌面端上报；桌面端离线时页面保留最后一次数据并标注离线。
-
-
 ## 纯本地模式（不存储、不上报）
 
 在 `plug_config.json` 中：
