@@ -75,3 +75,23 @@ pyinstaller --noconfirm --clean --onefile --windowed --name "智能插座3面板
 - GitHub Pages：<https://listtab.github.io/smart-plug-3-panel/>
 - 云端数据：`plug_live` 表单行保存最新状态与最近 2 小时功率曲线；桌面端每 5 秒上报一次，仅上传设备ID/功率/开关/用电量/峰值/曲线/时间，不上传 IP、token 或账号。可在 `plug_config.json` 中删除 `cloud` 字段关闭上报。
 - 在线版为只读页面，数据来自桌面端上报；桌面端离线时页面保留最后一次数据并标注离线。
+
+
+## 纯本地模式（不存储、不上报）
+
+在 `plug_config.json` 中：
+
+```json
+{
+  "ip": "192.168.1.50",
+  "token": "32位token",
+  "store": false
+}
+```
+
+- 删除 `cloud` 字段：关闭云同步，不向任何服务器上报
+- `"store": false`：不写 `plug_log.csv`、不保存 `plug_state.json`，功率/开关/曲线只在内存里实时显示，关掉软件即清空
+- 页面仍是本机浏览器访问 `http://127.0.0.1:8765`（或桌面窗口），数据由本机直接读插座（局域网 UDP 54321），不经云端
+- 今日/累计用电在本次运行期间按功率实时积分；重启后从 0 开始
+
+> 浏览器网页无法直接读插座：需要使用 UDP miIO 协议，浏览器不具备该能力；本地软件充当本机桥接，数据不离开这台电脑。
