@@ -205,9 +205,71 @@ def read_all(dev):
     return read_fields(dev, FIELDS)
 
 
+_last_scan = 0.0
+
+
+def _discover_ips(timeout=2.5):
+    """向局域网广播 miIO hello，收集响应的设备 IP（UDP 54321）。"""
+    import socket
+    hello = bytes.fromhex("21310020" + "ff" * 28)
+    ips = []
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.settimeout(0.4)
+        for _ in range(2):
+            try:
+                s.sendto(hello, ("255.255.255.255", 54321))
+            except Exception:
+                pass
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                data, addr = s.recvfrom(1024)
+            except socket.timeout:
+                continue
+            if len(data) >= 32 and data[:2] == b"\x21\x31" and addr[0] not in ips:
+                ips.append(addr[0])
+    finally:
+        s.close()
+    return ips
+
+
+def rediscover_ip():
+    """插座换了 IP 后重新找回来：广播发现局域网 miIO 设备，再用已保存的 token 验证是不是同一只插座。"""
+    if not token_valid(cfg):
+        return None
+    tok = str(cfg.get("token", ""))
+    model = cfg.get("model") or "cuco.plug.v3"
+    for ip in _discover_ips():
+        if ip == cfg.get("ip"):
+            continue
+        try:
+            d = MiotDevice(ip, tok, model=model, timeout=2,
+                           mapping={"switch": {"siid": 2, "piid": 1}})
+            r = d.get_property_by(2, 1)
+            if r and r[0].get("code", 0) == 0:
+                return ip
+        except Exception:
+            continue
+    return None
+
+
+def _persist_new_ip(ip):
+    cfg["ip"] = ip
+    try:
+        with open(CFG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        data["ip"] = ip
+        with open(CFG_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
 def fast_loop(interval):
-    """高频读 开关+实时功率（约 0.6s 一次）。偶发超时不算离线，连续 3 次才标离线。"""
-    global device
+    """高频读 开关+实时功率（约 0.6s 一次）。偶发超时不算离线，连续 3 次才标离线；离线后自动找新 IP。"""
+    global device, slow_device, _last_scan
     fails = 0
     n = 0
     while True:
@@ -248,6 +310,16 @@ def fast_loop(interval):
                 with lock:
                     state["online"] = False
                     state["error"] = f"{type(e).__name__}: {e}"
+                # 路由 DHCP 换了插座 IP 时：自动广播发现并用 token 验证，找回后自动更新配置
+                if cfg.get("auto_ip", True) is not False and time.time() - _last_scan > 15:
+                    _last_scan = time.time()
+                    new_ip = rediscover_ip()
+                    if new_ip and new_ip != cfg.get("ip"):
+                        _persist_new_ip(new_ip)
+                        slow_device = None
+                        with lock:
+                            state["error"] = f"检测到插座 IP 变化，已自动更新为 {new_ip}"
+                        fails = 0
         time.sleep(max(0.05, interval - (time.time() - t0)))
 
 
